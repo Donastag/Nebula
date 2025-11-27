@@ -1,0 +1,150 @@
+import React, { useState } from 'react';
+import { GlassCard } from './ui/GlassCard';
+import { NeonButton } from './ui/NeonButton';
+import { Save, Shield, Server, Play, Terminal, Mail, TestTube } from 'lucide-react';
+import { runBirthdayScheduler, runEmailSender, testSMTPConnection, sendTestEmail } from '../services/supabase';
+
+export const Settings: React.FC = () => {
+  const [schedulerLoading, setSchedulerLoading] = useState(false);
+  const [senderLoading, setSenderLoading] = useState(false);
+  const [testConnectionLoading, setTestConnectionLoading] = useState(false);
+  const [showTestEmailModal, setShowTestEmailModal] = useState(false);
+  const [testEmail, setTestEmail] = useState('');
+  const [lastAction, setLastAction] = useState<string | null>(null);
+
+  const handleRunScheduler = async () => {
+    setSchedulerLoading(true);
+    try {
+      const { error } = await runBirthdayScheduler();
+      if (error) throw error;
+      setLastAction("Scheduler job completed successfully.");
+    } catch (e) {
+      setLastAction("Error running scheduler. Check console.");
+      console.error(e);
+    } finally {
+      setSchedulerLoading(false);
+    }
+  };
+
+  const handleRunSender = async () => {
+    setSenderLoading(true);
+    try {
+      const { error } = await runEmailSender();
+      if (error) throw error;
+      setLastAction("Email sender queue processed.");
+    } catch (e) {
+      setLastAction("Error running sender. Check console.");
+      console.error(e);
+    } finally {
+      setSenderLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-8 pb-10">
+      <div>
+        <h2 className="text-3xl font-display font-bold text-white">System Configuration</h2>
+        <p className="text-gray-400 font-tech">Adjust protocol parameters and server links.</p>
+      </div>
+
+      <GlassCard className="p-8">
+        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+          <Server className="text-neon-blue w-6 h-6" />
+          <h3 className="text-xl font-bold">SMTP Gateway</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <label className="text-sm text-gray-400">Host Server</label>
+            <input type="text" defaultValue="smtp.nebula-mail.io" className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-2.5 text-white focus:border-neon-blue focus:outline-none transition-colors" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm text-gray-400">Port</label>
+            <input type="text" defaultValue="587" className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-2.5 text-white focus:border-neon-blue focus:outline-none transition-colors" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm text-gray-400">Username</label>
+            <input type="text" defaultValue="admin@nebula.io" className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-2.5 text-white focus:border-neon-blue focus:outline-none transition-colors" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm text-gray-400">Password</label>
+            <input type="password" defaultValue="••••••••••••" className="w-full bg-black/20 border border-white/10 rounded-lg px-4 py-2.5 text-white focus:border-neon-blue focus:outline-none transition-colors" />
+          </div>
+        </div>
+
+        <div className="mt-8 flex justify-end">
+          <NeonButton icon={<Save className="w-4 h-4" />}>Save Configuration</NeonButton>
+        </div>
+      </GlassCard>
+
+      <GlassCard className="p-8">
+        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+          <Terminal className="text-green-400 w-6 h-6" />
+          <h3 className="text-xl font-bold">Manual Overrides</h3>
+        </div>
+        
+        <p className="text-gray-400 text-sm mb-6">
+          Force-trigger edge functions for testing or emergency execution. These usually run on a cron schedule.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 bg-white/5 rounded-xl border border-white/5">
+             <h4 className="font-bold text-white mb-2">Birthday Scheduler</h4>
+             <p className="text-xs text-gray-400 mb-4">Scans contacts for today's birthdays and creates pending jobs.</p>
+             <NeonButton 
+               variant="secondary" 
+               onClick={handleRunScheduler} 
+               loading={schedulerLoading}
+               icon={<Play className="w-4 h-4" />}
+               className="w-full"
+             >
+               Run Scheduler
+             </NeonButton>
+          </div>
+
+          <div className="p-4 bg-white/5 rounded-xl border border-white/5">
+             <h4 className="font-bold text-white mb-2">Email Processor</h4>
+             <p className="text-xs text-gray-400 mb-4">Checks for pending jobs scheduled for now and sends emails.</p>
+             <NeonButton 
+               variant="secondary" 
+               onClick={handleRunSender} 
+               loading={senderLoading}
+               icon={<Play className="w-4 h-4" />}
+               className="w-full"
+             >
+               Process Queue
+             </NeonButton>
+          </div>
+        </div>
+        
+        {lastAction && (
+          <div className="mt-4 p-3 bg-black/30 border border-white/10 rounded-lg text-xs font-tech text-neon-blue">
+            <span className="text-gray-500 mr-2">[{new Date().toLocaleTimeString()}]</span>
+            {lastAction}
+          </div>
+        )}
+      </GlassCard>
+
+      <GlassCard className="p-8">
+        <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/5">
+          <Shield className="text-neon-pink w-6 h-6" />
+          <h3 className="text-xl font-bold">API Access</h3>
+        </div>
+        
+        <div className="space-y-4">
+            <div>
+              <label className="text-sm text-gray-400">Gemini API Key</label>
+              <div className="flex gap-2 mt-1">
+                  <input type="password" value={process.env.API_KEY || "******************"} disabled className="flex-1 bg-black/20 border border-white/10 rounded-lg px-4 py-2.5 text-gray-500 cursor-not-allowed" />
+                  <button className="px-4 py-2 bg-white/5 rounded-lg text-sm text-neon-pink hover:bg-white/10 transition-colors">Rotate</button>
+              </div>
+            </div>
+            <div>
+              <label className="text-sm text-gray-400">Supabase URL</label>
+              <input type="text" value={process.env.SUPABASE_URL || "******************"} disabled className="w-full mt-1 bg-black/20 border border-white/10 rounded-lg px-4 py-2.5 text-gray-500 cursor-not-allowed" />
+            </div>
+        </div>
+      </GlassCard>
+    </div>
+  );
+};

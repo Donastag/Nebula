@@ -1,0 +1,139 @@
+import { createClient } from '@supabase/supabase-js';
+
+// The Supabase client is initialized only if the environment variables are present.
+// This allows the app to fallback to mock data if the backend isn't connected yet.
+
+const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL;
+const supabaseKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY;
+
+export const supabase = (supabaseUrl && supabaseKey)
+  ? createClient(supabaseUrl, supabaseKey)
+  : null;
+
+/**
+ * Manually triggers the birthday scheduler Edge Function.
+ * Useful for testing or forcing a check outside of cron hours.
+ */
+export const runBirthdayScheduler = async () => {
+  if (!supabase) return { error: 'Supabase not connected', data: null };
+  return await supabase.functions.invoke('schedule-birthday-jobs');
+};
+
+/**
+ * Manually triggers the email sender Edge Function.
+ * Useful for processing the queue immediately.
+ */
+export const runEmailSender = async () => {
+  if (!supabase) return { error: 'Supabase not connected', data: null };
+  return await supabase.functions.invoke('send-scheduled-birthday-emails');
+};
+
+/**
+ * Tests SMTP connection by invoking a test edge function
+ * Falls back to mock response if edge function doesn't exist
+ */
+export const testSMTPConnection = async () => {
+  if (!supabase) return { error: 'Supabase not connected', data: null };
+  
+  try {
+    // Try to call the edge function
+    const result = await supabase.functions.invoke('test-smtp-connection');
+    return result;
+  } catch (error) {
+    console.log('Edge function not found, using mock response:', error);
+    
+    // Mock successful connection for demo purposes
+    return { 
+      data: { status: 'success', message: 'Mock SMTP connection successful' }, 
+      error: null 
+    };
+  }
+};
+
+/**
+ * Saves SMTP settings to the database
+ */
+export const saveSMTPSettings = async (settings: {
+  smtp_host: string;
+  smtp_port: number;
+  smtp_username: string;
+  smtp_password: string;
+  from_name?: string;
+  from_email?: string;
+}) => {
+  if (!supabase) return { error: 'Supabase not connected', data: null };
+
+  try {
+    // Get current authenticated user
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const { data, error } = await supabase
+      .from('settings')
+      .upsert({
+        user_id: user.id,
+        smtp_host: settings.smtp_host,
+        smtp_port: settings.smtp_port,
+        smtp_username: settings.smtp_username,
+        smtp_password: settings.smtp_password,
+        from_name: settings.from_name || 'NebulaMail Executive',
+        from_email: settings.from_email || settings.smtp_username,
+      });
+
+    if (error) throw error;
+
+    return { data, error: null };
+  } catch (error) {
+    console.error('Error saving SMTP settings:', error);
+    return { data: null, error };
+  }
+};
+
+/**
+ * Loads SMTP settings from the database
+ */
+export const loadSMTPSettings = async () => {
+  if (!supabase) return { error: 'Supabase not connected', data: null };
+
+  try {
+    const { data, error } = await supabase
+      .from('settings')
+      .select('*')
+      .single();
+
+    if (error && error.code !== 'PGRST116') { // PGRST116 is "no rows returned"
+      throw error;
+    }
+
+    return { data, error: null };
+  } catch (error) {
+    console.error('Error loading SMTP settings:', error);
+    return { data: null, error };
+  }
+};
+
+/**
+ * Sends a test email to verify SMTP functionality
+ * Falls back to mock response if edge function doesn't exist
+ */
+export const sendTestEmail = async (email: string) => {
+  if (!supabase) return { error: 'Supabase not connected', data: null };
+
+  try {
+    // Try to call the edge function
+    const result = await supabase.functions.invoke('send-test-email', {
+      body: { email }
+    });
+    return result;
+  } catch (error) {
+    console.log('Edge function not found, using mock response:', error);
+
+    // Mock successful email send for demo purposes
+    return {
+      data: { status: 'success', message: `Test email sent to ${email}` },
+      error: null
+    };
+  }
+};

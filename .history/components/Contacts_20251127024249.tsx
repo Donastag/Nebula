@@ -1,0 +1,129 @@
+import React, { useState, useEffect } from 'react';
+import { GlassCard, NeonButton } from './ui/GlassCard';
+import { MOCK_CONTACTS } from '../constants';
+import { Search, MoreVertical, Mail, Calendar, RefreshCw, Database, Plus } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Contact } from '../types';
+import { supabase } from '../services/supabase';
+
+export const Contacts: React.FC = () => {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [contacts, setContacts] = useState<Contact[]>(MOCK_CONTACTS);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isUsingSupabase, setIsUsingSupabase] = useState(false);
+
+  useEffect(() => {
+    const fetchContacts = async () => {
+      if (!supabase) return;
+
+      setIsLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from('contacts')
+          .select('*')
+          .order('name', { ascending: true });
+
+        if (error) throw error;
+
+        if (data) {
+          // Map Supabase data structure to our frontend type if necessary
+          // Assuming the table columns match the Contact interface
+          setContacts(data as Contact[]);
+          setIsUsingSupabase(true);
+        }
+      } catch (error) {
+        console.error('Error fetching contacts from Supabase:', error);
+        // Fallback is already set to MOCK_CONTACTS
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchContacts();
+  }, []);
+
+  const filteredContacts = contacts.filter(c => 
+    c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    c.email.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-8">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h2 className="text-3xl font-display font-bold text-white">Personnel Database</h2>
+          <div className="flex items-center gap-2 mt-1">
+             <p className="text-gray-400 font-tech">Manage your network and automation targets.</p>
+             {isUsingSupabase && (
+               <span className="px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 text-xs font-tech border border-green-500/20 flex items-center gap-1">
+                 <Database className="w-3 h-3" /> Live DB
+               </span>
+             )}
+          </div>
+        </div>
+        
+        <div className="relative w-full md:w-96">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+          <input 
+            type="text" 
+            placeholder="Search credentials..." 
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full bg-royal-900/50 backdrop-blur-md border border-white/10 rounded-xl py-3 pl-12 pr-4 text-white focus:outline-none focus:border-neon-purple focus:shadow-[0_0_15px_rgba(157,0,255,0.2)] transition-all"
+          />
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="h-64 flex items-center justify-center">
+          <RefreshCw className="animate-spin text-neon-blue w-8 h-8" />
+        </div>
+      ) : (
+        <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <AnimatePresence>
+            {filteredContacts.map((contact) => (
+              <GlassCard key={contact.id} hoverEffect className="p-6 group">
+                <div className="flex justify-between items-start mb-4">
+                  <div className="relative">
+                    <img src={contact.avatar || `https://ui-avatars.com/api/?name=${contact.name}&background=2d1b4e&color=fff`} alt={contact.name} className="w-16 h-16 rounded-2xl object-cover border-2 border-white/10 group-hover:border-neon-blue transition-colors" />
+                    <div className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-royal-900 ${contact.status === 'active' ? 'bg-green-400' : 'bg-gray-500'}`} />
+                  </div>
+                  <button className="text-gray-400 hover:text-white transition-colors">
+                    <MoreVertical className="w-5 h-5" />
+                  </button>
+                </div>
+                
+                <h3 className="text-xl font-bold text-white mb-1">{contact.name}</h3>
+                <p className="text-neon-purple text-sm font-tech uppercase tracking-wider mb-4">{contact.role}</p>
+                
+                <div className="space-y-2 text-sm text-gray-400">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-4 h-4" />
+                    {contact.email}
+                  </div>
+                  {contact.birthday && (
+                    <div className="flex items-center gap-2 text-neon-blue">
+                      <Calendar className="w-4 h-4" />
+                      {contact.birthday}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-6 pt-4 border-t border-white/5 flex gap-2">
+                  <button className="flex-1 py-2 bg-white/5 rounded-lg text-sm hover:bg-white/10 transition-colors">Edit</button>
+                  <button className="flex-1 py-2 bg-royal-700/50 rounded-lg text-sm text-neon-blue hover:bg-royal-700 transition-colors">Message</button>
+                </div>
+              </GlassCard>
+            ))}
+          </AnimatePresence>
+        </motion.div>
+      )}
+      
+      {!isUsingSupabase && !isLoading && (
+        <div className="mt-8 p-4 bg-royal-800/30 rounded-xl border border-white/5 text-center text-gray-400 text-sm">
+          Showing demo data. Add <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> to environment variables to connect your live database.
+        </div>
+      )}
+    </div>
+  );
+};
